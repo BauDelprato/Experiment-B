@@ -13,170 +13,177 @@ from src.metrics import (
 )
 
 
-def preparar_test(test):
+def prepare_test(test):
 
-    test_por_usuario = {}
+    test_by_user = {}
 
-    for usuario_id, grupo in test.groupby("user_id"):
+    for user_id, group in test.groupby("user_id"):
 
-        relevantes = {}
-        peliculas = set()
+        relevant_ratings = {}
+        relevant_movies = set()
 
-        for fila in grupo.itertuples():
+        for row in group.itertuples():
 
-            if fila.rating >= 4.0:
+            if row.rating >= 4.0:
 
-                relevantes[fila.item_id] = (
-                    fila.rating
+                relevant_ratings[row.item_id] = (
+                    row.rating
                 )
 
-                peliculas.add(
-                    fila.item_id
+                relevant_movies.add(
+                    row.item_id
                 )
 
-        if relevantes:
+        if relevant_ratings:
 
-            test_por_usuario[usuario_id] = {
-                "ratings": relevantes,
-                "peliculas": peliculas
+            test_by_user[user_id] = {
+                "ratings": relevant_ratings,
+                "movies": relevant_movies
             }
 
-    return test_por_usuario
+    return test_by_user
 
 
-def evaluar_modelo(
-    usuarios_evaluacion,
-    test_por_usuario,
-    recomendador,
+def evaluate_model(
+    evaluation_users,
+    test_by_user,
+    recommender,
     k,
-    generos_por_pelicula,
-    popularidad_peliculas,
+    genres_by_movie,
+    movie_popularity,
     total_ratings,
-    cantidad_peliculas_catalogo
+    catalog_size
 ):
 
-    resultados = []
+    results = []
 
-    recomendaciones_todas = []
+    all_recommendations = []
 
-    for usuario_id in usuarios_evaluacion:
+    for user_id in evaluation_users:
 
-        if usuario_id not in test_por_usuario:
+        if user_id not in test_by_user:
             continue
 
-        recomendaciones = recomendador(
-            usuario_id,
+        recommendations = recommender(
+            user_id,
             k
         )
 
-        if not recomendaciones:
+        if not recommendations:
             continue
 
-        datos_test = test_por_usuario[
-            usuario_id
+        test_data = test_by_user[
+            user_id
         ]
 
-        relevantes = datos_test[
-            "peliculas"
+        relevant_movies = test_data[
+            "movies"
         ]
 
-        ratings_relevantes = datos_test[
+        relevant_ratings = test_data[
             "ratings"
         ]
 
-        resultados.append(
+        results.append(
             {
-                "user_id": usuario_id,
+                "user_id": user_id,
+
                 "hit_rate": hit_rate_at_k(
-                    recomendaciones,
-                    relevantes,
+                    recommendations,
+                    relevant_movies,
                     k
                 ),
+
                 "precision": precision_at_k(
-                    recomendaciones,
-                    relevantes,
+                    recommendations,
+                    relevant_movies,
                     k
                 ),
+
                 "recall": recall_at_k(
-                    recomendaciones,
-                    relevantes,
+                    recommendations,
+                    relevant_movies,
                     k
                 ),
+
                 "ndcg": ndcg_at_k(
-                    recomendaciones,
-                    ratings_relevantes,
+                    recommendations,
+                    relevant_ratings,
                     k
                 ),
+
                 "diversity": intra_list_diversity(
-                    recomendaciones,
-                    generos_por_pelicula
+                    recommendations,
+                    genres_by_movie
                 ),
+
                 "novelty": novelty(
-                    recomendaciones,
-                    popularidad_peliculas,
+                    recommendations,
+                    movie_popularity,
                     total_ratings
                 )
             }
         )
 
-        recomendaciones_todas.append(
-            recomendaciones
+        all_recommendations.append(
+            recommendations
         )
 
-    if not resultados:
+    if not results:
+
         raise ValueError(
             "No se encontraron usuarios suficientes para evaluar."
         )
 
     hit_rate = np.mean(
         [
-            r["hit_rate"]
-            for r in resultados
+            result["hit_rate"]
+            for result in results
         ]
     )
 
     precision = np.mean(
         [
-            r["precision"]
-            for r in resultados
+            result["precision"]
+            for result in results
         ]
     )
 
     recall = np.mean(
         [
-            r["recall"]
-            for r in resultados
+            result["recall"]
+            for result in results
         ]
     )
 
     ndcg = np.mean(
         [
-            r["ndcg"]
-            for r in resultados
+            result["ndcg"]
+            for result in results
         ]
     )
 
     diversity = np.mean(
         [
-            r["diversity"]
-            for r in resultados
+            result["diversity"]
+            for result in results
         ]
     )
 
     novelty_value = np.mean(
         [
-            r["novelty"]
-            for r in resultados
+            result["novelty"]
+            for result in results
         ]
     )
 
     coverage = catalog_coverage(
-        recomendaciones_todas,
-        cantidad_peliculas_catalogo
+        all_recommendations,
+        catalog_size
     )
 
     return {
-        "usuarios_evaluados": len(resultados),
+        "evaluated_users": len(results),
         "hit_rate": hit_rate,
         "precision": precision,
         "recall": recall,
@@ -184,54 +191,59 @@ def evaluar_modelo(
         "coverage": coverage,
         "diversity": diversity,
         "novelty": novelty_value,
-        "por_usuario": resultados
+        "per_user": results
     }
 
 
-def comparar_estadisticamente(
+def compare_statistically(
     baseline,
-    mitigado
+    mitigated
 ):
 
     baseline_ndcg = np.array(
         [
-            resultado["ndcg"]
-            for resultado
-            in baseline["por_usuario"]
+            result["ndcg"]
+            for result
+            in baseline["per_user"]
         ]
     )
 
-    mitigado_ndcg = np.array(
+    mitigated_ndcg = np.array(
         [
-            resultado["ndcg"]
-            for resultado
-            in mitigado["por_usuario"]
+            result["ndcg"]
+            for result
+            in mitigated["per_user"]
         ]
     )
 
-    cantidad = min(
+    sample_size = min(
         len(baseline_ndcg),
-        len(mitigado_ndcg)
+        len(mitigated_ndcg)
     )
 
-    baseline_ndcg = baseline_ndcg[:cantidad]
-    mitigado_ndcg = mitigado_ndcg[:cantidad]
+    baseline_ndcg = baseline_ndcg[
+        :sample_size
+    ]
 
-    if cantidad < 2:
+    mitigated_ndcg = mitigated_ndcg[
+        :sample_size
+    ]
+
+    if sample_size < 2:
 
         return {
-            "estadistico": None,
+            "statistic": None,
             "p_value": None,
-            "significativo": False
+            "significant": False
         }
 
-    estadistico, p_value = wilcoxon(
+    statistic, p_value = wilcoxon(
         baseline_ndcg,
-        mitigado_ndcg
+        mitigated_ndcg
     )
 
     return {
-        "estadistico": estadistico,
+        "statistic": statistic,
         "p_value": p_value,
-        "significativo": p_value < 0.05
+        "significant": p_value < 0.05
     }

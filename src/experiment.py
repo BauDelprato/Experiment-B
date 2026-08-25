@@ -1,35 +1,35 @@
 import pandas as pd
 
 from src.evaluation import (
-    evaluar_modelo,
-    preparar_test,
-    comparar_estadisticamente
+    evaluate_model,
+    prepare_test,
+    compare_statistically
 )
 
 from src.recommender import (
-    obtener_vecinos,
-    recomendar
+    get_neighbors,
+    recommend
 )
 
 
-def ejecutar_experimento(
+def run_experiment(
     train,
     test,
-    matriz,
-    usuarios,
-    modelo_vecinos,
-    ratings_por_usuario,
-    peliculas_por_usuario,
-    peliculas,
-    cantidad_vecinos=50,
+    matrix,
+    users,
+    neighbor_model,
+    ratings_by_user,
+    movies_by_user,
+    movies,
+    neighbor_count=50,
     k=10,
-    lambda_valores=None,
-    usuarios_maximos=1000
+    lambda_values=None,
+    max_users=1000
 ):
 
-    if lambda_valores is None:
+    if lambda_values is None:
 
-        lambda_valores = [
+        lambda_values = [
             0.0,
             0.25,
             0.5,
@@ -38,62 +38,62 @@ def ejecutar_experimento(
         ]
 
     # ==================================================
-    # 1. PREPARAR TEST
+    # 1. PREPARE TEST
     # ==================================================
 
-    test_por_usuario = preparar_test(
+    test_by_user = prepare_test(
         test
     )
 
 
     # ==================================================
-    # 2. SELECCIONAR USUARIOS EVALUABLES
+    # 2. SELECT EVALUATION USERS
     # ==================================================
 
-    usuarios_validos = [
-        usuario_id
-        for usuario_id in usuarios
-        if usuario_id in test_por_usuario
+    valid_users = [
+        user_id
+        for user_id in users
+        if user_id in test_by_user
     ]
 
-    usuarios_evaluacion = usuarios_validos[
-        :usuarios_maximos
+    evaluation_users = valid_users[
+        :max_users
     ]
 
 
     # ==================================================
-    # 3. PREPARAR GÉNEROS
+    # 3. PREPARE GENRES
     # ==================================================
 
-    generos_por_pelicula = {}
+    genres_by_movie = {}
 
-    for fila in peliculas.itertuples():
+    for row in movies.itertuples():
 
-        generos = set()
+        genres = set()
 
         if isinstance(
-            fila.genres,
+            row.genres,
             str
         ):
 
-            for genero in fila.genres.split("|"):
+            for genre in row.genres.split("|"):
 
-                if genero != "(no genres listed)":
+                if genre != "(no genres listed)":
 
-                    generos.add(
-                        genero
+                    genres.add(
+                        genre
                     )
 
-        generos_por_pelicula[
-            fila.item_id
-        ] = generos
+        genres_by_movie[
+            row.item_id
+        ] = genres
 
 
     # ==================================================
-    # 4. POPULARIDAD
+    # 4. MOVIE POPULARITY
     # ==================================================
 
-    popularidad_peliculas = (
+    movie_popularity = (
         train
         .groupby("item_id")
         .size()
@@ -102,130 +102,124 @@ def ejecutar_experimento(
 
 
     # ==================================================
-    # 5. FUNCIÓN DE RECOMENDACIÓN
+    # 5. CREATE RECOMMENDERS
     # ==================================================
 
-    funciones_recomendacion = {}
+    recommenders = {}
 
+    for mitigation_lambda in lambda_values:
 
-    for lambda_mitigacion in lambda_valores:
-
-        def crear_recomendador(
-            lambda_actual
+        def create_recommender(
+            current_lambda
         ):
 
-            def recomendador(
-                usuario_id,
-                cantidad
+            def recommender(
+                user_id,
+                amount
             ):
 
                 # ------------------------------------------
-                # BUSCAR VECINOS
+                # FIND NEIGHBORS
                 # ------------------------------------------
 
-                vecinos = obtener_vecinos(
-                    usuario_id,
-                    usuarios,
-                    modelo_vecinos,
-                    cantidad_vecinos
+                neighbors = get_neighbors(
+                    user_id,
+                    users,
+                    neighbor_model,
+                    neighbor_count
                 )
 
 
                 # ------------------------------------------
-                # GENERAR RECOMENDACIONES
+                # GENERATE RECOMMENDATIONS
                 # ------------------------------------------
 
-                recomendaciones = recomendar(
-                    usuario_id,
-                    vecinos,
-                    ratings_por_usuario,
-                    peliculas_por_usuario,
-                    cantidad,
-                    lambda_actual
+                recommendations = recommend(
+                    user_id,
+                    neighbors,
+                    ratings_by_user,
+                    movies_by_user,
+                    amount,
+                    current_lambda
                 )
 
-                return recomendaciones
+                return recommendations
+
+            return recommender
 
 
-            return recomendador
-
-
-        funciones_recomendacion[
-            lambda_mitigacion
-        ] = crear_recomendador(
-            lambda_mitigacion
+        recommenders[
+            mitigation_lambda
+        ] = create_recommender(
+            mitigation_lambda
         )
 
 
     # ==================================================
-    # 6. EVALUAR CADA MODELO
+    # 6. EVALUATE EACH MODEL
     # ==================================================
 
-    resultados = []
+    results = []
 
-    resultados_por_lambda = {}
+    results_by_lambda = {}
 
-
-    for lambda_mitigacion in lambda_valores:
+    for mitigation_lambda in lambda_values:
 
         print(
             f"\nEvaluando lambda = "
-            f"{lambda_mitigacion}"
+            f"{mitigation_lambda}"
         )
 
-
-        resultado = evaluar_modelo(
-            usuarios_evaluacion,
-            test_por_usuario,
-            funciones_recomendacion[
-                lambda_mitigacion
+        result = evaluate_model(
+            evaluation_users,
+            test_by_user,
+            recommenders[
+                mitigation_lambda
             ],
             k,
-            generos_por_pelicula,
-            popularidad_peliculas,
+            genres_by_movie,
+            movie_popularity,
             len(train),
-            len(peliculas)
+            len(movies)
         )
 
+        results_by_lambda[
+            mitigation_lambda
+        ] = result
 
-        resultados_por_lambda[
-            lambda_mitigacion
-        ] = resultado
-
-
-        resultados.append(
+        results.append(
             {
-                "lambda": lambda_mitigacion,
+                "lambda": mitigation_lambda,
 
-                "usuarios": resultado[
-                    "usuarios_evaluados"
+                "users": result[
+                    "evaluated_users"
                 ],
 
-                "hit_rate": resultado[
+                "hit_rate": result[
                     "hit_rate"
                 ],
 
-                "precision": resultado[
+                "precision": result[
                     "precision"
                 ],
 
-                "recall": resultado[
+                "recall": result[
                     "recall"
                 ],
 
-                "ndcg": resultado[
+                "ndcg": result[
                     "ndcg"
                 ],
 
-                "coverage": resultado[
+                "coverage": result[
                     "coverage"
                 ],
 
-                "diversity": resultado[
+                "diversity": result[
                     "diversity"
                 ],
 
-                "novelty": resultado[
+                "novelty": result[
                     "novelty"
                 ]
             }
@@ -233,65 +227,61 @@ def ejecutar_experimento(
 
 
     # ==================================================
-    # 7. TABLA DE RESULTADOS
+    # 7. RESULTS TABLE
     # ==================================================
 
-    tabla = pd.DataFrame(
-        resultados
+    results_table = pd.DataFrame(
+        results
     )
 
 
     # ==================================================
-    # 8. COMPARACIÓN ESTADÍSTICA
+    # 8. STATISTICAL COMPARISON
     # ==================================================
 
-    baseline = resultados_por_lambda[
-        lambda_valores[0]
+    baseline = results_by_lambda[
+        lambda_values[0]
     ]
 
+    comparisons = []
 
-    comparaciones = []
+    for mitigation_lambda in lambda_values[1:]:
 
-
-    for lambda_mitigacion in lambda_valores[1:]:
-
-        mitigado = resultados_por_lambda[
-            lambda_mitigacion
+        mitigated = results_by_lambda[
+            mitigation_lambda
         ]
 
-
-        estadistica = comparar_estadisticamente(
+        statistics = compare_statistically(
             baseline,
-            mitigado
+            mitigated
         )
 
-
-        comparaciones.append(
+        comparisons.append(
             {
-                "lambda": lambda_mitigacion,
+                "lambda": mitigation_lambda,
 
-                "p_value": estadistica[
+                "p_value": statistics[
                     "p_value"
                 ],
 
-                "significativo": estadistica[
-                    "significativo"
+                "significant": statistics[
+                    "significant"
                 ]
             }
         )
 
 
-    comparaciones_df = pd.DataFrame(
-        comparaciones
+    comparisons_df = pd.DataFrame(
+        comparisons
     )
 
 
     # ==================================================
-    # 9. DEVOLVER RESULTADOS
+    # 9. RETURN RESULTS
     # ==================================================
 
     return (
-        tabla,
-        comparaciones_df,
-        resultados_por_lambda
+        results_table,
+        comparisons_df,
+        results_by_lambda
     )

@@ -3,129 +3,136 @@ import numpy as np
 
 
 def hit_rate_at_k(
-    recomendaciones,
-    relevantes,
+    recommendations,
+    relevant_movies,
     k=10
 ):
 
-    recomendadas = {
-        pelicula_id
-        for pelicula_id, _ in recomendaciones[:k]
+    recommended_movies = {
+        movie_id
+        for movie_id, _ in recommendations[:k]
     }
 
-    if not relevantes:
+    if not relevant_movies:
         return 0.0
 
-    aciertos = len(
-        recomendadas.intersection(relevantes)
+    hits = len(
+        recommended_movies.intersection(
+            relevant_movies
+        )
     )
 
-    return 1.0 if aciertos > 0 else 0.0
+    return 1.0 if hits > 0 else 0.0
 
 
 def precision_at_k(
-    recomendaciones,
-    relevantes,
+    recommendations,
+    relevant_movies,
     k=10
 ):
 
-    recomendadas = {
-        pelicula_id
-        for pelicula_id, _ in recomendaciones[:k]
+    recommended_movies = {
+        movie_id
+        for movie_id, _ in recommendations[:k]
     }
 
     if k == 0:
         return 0.0
 
-    aciertos = len(
-        recomendadas.intersection(relevantes)
+    hits = len(
+        recommended_movies.intersection(
+            relevant_movies
+        )
     )
 
-    return aciertos / k
+    return hits / k
 
 
 def recall_at_k(
-    recomendaciones,
-    relevantes,
+    recommendations,
+    relevant_movies,
     k=10
 ):
 
-    if not relevantes:
+    if not relevant_movies:
         return 0.0
 
-    recomendadas = {
-        pelicula_id
-        for pelicula_id, _ in recomendaciones[:k]
+    recommended_movies = {
+        movie_id
+        for movie_id, _ in recommendations[:k]
     }
 
-    aciertos = len(
-        recomendadas.intersection(relevantes)
+    hits = len(
+        recommended_movies.intersection(
+            relevant_movies
+        )
     )
 
-    return aciertos / len(relevantes)
+    return hits / len(relevant_movies)
 
 
 def ndcg_at_k(
-    recomendaciones,
-    ratings_relevantes,
+    recommendations,
+    relevant_ratings,
     k=10
 ):
 
-    if not ratings_relevantes:
+    if not relevant_ratings:
         return 0.0
 
-    relevancias = []
+    relevances = []
 
-    for pelicula_id, _ in recomendaciones[:k]:
+    for movie_id, _ in recommendations[:k]:
 
-        rating = ratings_relevantes.get(
-            pelicula_id,
+        rating = relevant_ratings.get(
+            movie_id,
             0
         )
 
-        relevancia = max(
+        relevance = max(
             0,
             rating - 3
         )
 
-        relevancias.append(
-            relevancia
+        relevances.append(
+            relevance
         )
 
     dcg = 0.0
 
-    for posicion, relevancia in enumerate(
-        relevancias,
+    for position, relevance in enumerate(
+        relevances,
         start=1
     ):
 
-        if relevancia > 0:
+        if relevance > 0:
 
             dcg += (
-                (2 ** relevancia - 1)
-                / math.log2(posicion + 1)
+                (2 ** relevance - 1)
+                / math.log2(position + 1)
             )
 
-    mejores = sorted(
+    ideal_relevances = sorted(
         [
             max(0, rating - 3)
-            for rating in ratings_relevantes.values()
+            for rating
+            in relevant_ratings.values()
         ],
         reverse=True
     )[:k]
 
     idcg = 0.0
 
-    for posicion, relevancia in enumerate(
-        mejores,
+    for position, relevance in enumerate(
+        ideal_relevances,
         start=1
     ):
 
-        if relevancia > 0:
+        if relevance > 0:
 
             idcg += (
-                (2 ** relevancia - 1)
-                / math.log2(posicion + 1)
+                (2 ** relevance - 1)
+                / math.log2(position + 1)
             )
 
     if idcg == 0:
@@ -135,124 +142,130 @@ def ndcg_at_k(
 
 
 def catalog_coverage(
-    recomendaciones_por_usuario,
-    cantidad_peliculas_catalogo
+    recommendations_by_user,
+    catalog_size
 ):
 
-    peliculas_recomendadas = set()
+    recommended_movies = set()
 
-    for recomendaciones in recomendaciones_por_usuario:
+    for recommendations in recommendations_by_user:
 
-        for pelicula_id, _ in recomendaciones:
+        for movie_id, _ in recommendations:
 
-            peliculas_recomendadas.add(
-                pelicula_id
+            recommended_movies.add(
+                movie_id
             )
 
-    if cantidad_peliculas_catalogo == 0:
+    if catalog_size == 0:
         return 0.0
 
     return (
-        len(peliculas_recomendadas)
-        / cantidad_peliculas_catalogo
+        len(recommended_movies)
+        / catalog_size
     )
 
 
 def intra_list_diversity(
-    recomendaciones,
-    generos_por_pelicula
+    recommendations,
+    genres_by_movie
 ):
 
-    peliculas = [
-        pelicula_id
-        for pelicula_id, _
-        in recomendaciones
+    movies = [
+        movie_id
+        for movie_id, _
+        in recommendations
     ]
 
-    if len(peliculas) < 2:
+    if len(movies) < 2:
         return 0.0
 
-    diversidades = []
+    diversities = []
 
-    for i in range(len(peliculas)):
+    for i in range(len(movies)):
 
-        generos_a = generos_por_pelicula.get(
-            peliculas[i],
+        genres_a = genres_by_movie.get(
+            movies[i],
             set()
         )
 
-        for j in range(i + 1, len(peliculas)):
+        for j in range(
+            i + 1,
+            len(movies)
+        ):
 
-            generos_b = generos_por_pelicula.get(
-                peliculas[j],
+            genres_b = genres_by_movie.get(
+                movies[j],
                 set()
             )
 
-            union = generos_a.union(generos_b)
+            union = genres_a.union(
+                genres_b
+            )
 
             if not union:
-                distancia = 0.0
+
+                distance = 0.0
 
             else:
 
-                interseccion = (
-                    generos_a.intersection(
-                        generos_b
+                intersection = (
+                    genres_a.intersection(
+                        genres_b
                     )
                 )
 
-                distancia = 1 - (
-                    len(interseccion)
+                distance = 1 - (
+                    len(intersection)
                     / len(union)
                 )
 
-            diversidades.append(
-                distancia
+            diversities.append(
+                distance
             )
 
-    if not diversidades:
+    if not diversities:
         return 0.0
 
     return float(
-        np.mean(diversidades)
+        np.mean(diversities)
     )
 
 
 def novelty(
-    recomendaciones,
-    popularidad_peliculas,
+    recommendations,
+    movie_popularity,
     total_ratings
 ):
 
-    if not recomendaciones:
+    if not recommendations:
         return 0.0
 
-    valores = []
+    values = []
 
-    for pelicula_id, _ in recomendaciones:
+    for movie_id, _ in recommendations:
 
-        popularidad = (
-            popularidad_peliculas.get(
-                pelicula_id,
+        popularity = (
+            movie_popularity.get(
+                movie_id,
                 0
             )
         )
 
-        if popularidad <= 0:
+        if popularity <= 0:
             continue
 
-        probabilidad = (
-            popularidad
+        probability = (
+            popularity
             / total_ratings
         )
 
-        valores.append(
-            -math.log2(probabilidad)
+        values.append(
+            -math.log2(probability)
         )
 
-    if not valores:
+    if not values:
         return 0.0
 
     return float(
-        np.mean(valores)
+        np.mean(values)
     )

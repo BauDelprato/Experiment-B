@@ -1,271 +1,279 @@
 import numpy as np
+
 from scipy.sparse import csr_matrix
+
 from sklearn.preprocessing import normalize
 
 
-class ModeloVecinos:
+class NeighborModel:
 
     def __init__(
         self,
-        matriz,
-        cantidad_vecinos=50,
+        matrix,
+        neighbor_count=50,
         batch_size=32
     ):
 
-        self.matriz = matriz
-        self.cantidad_vecinos = cantidad_vecinos
+        self.matrix = matrix
+
+        self.neighbor_count = (
+            neighbor_count
+        )
+
         self.batch_size = batch_size
 
-        # Normalizamos cada usuario.
+        # Normalize each user.
         #
-        # Después:
+        # After normalization:
         #
-        # matriz_normalizada @ matriz_normalizada.T
+        # normalized_matrix @ normalized_matrix.T
         #
-        # equivale a calcular la similitud coseno.
+        # is equivalent to cosine similarity.
 
-        self.matriz_normalizada = normalize(
-            matriz,
+        self.normalized_matrix = normalize(
+            matrix,
             norm="l2",
             axis=1
         )
 
-        self.usuarios = matriz.shape[0]
+        self.user_count = matrix.shape[0]
 
-        self.cache_vecinos = {}
+        self.neighbor_cache = {}
 
 
-    def calcular_vecinos_usuario(
+    def calculate_user_neighbors(
         self,
-        indice_usuario
+        user_index
     ):
 
-        if indice_usuario in self.cache_vecinos:
+        if user_index in self.neighbor_cache:
 
-            return self.cache_vecinos[
-                indice_usuario
+            return self.neighbor_cache[
+                user_index
             ]
 
-        usuario = self.matriz_normalizada[
-            indice_usuario
+        user = self.normalized_matrix[
+            user_index
         ]
 
-        similitudes = (
-            usuario @
-            self.matriz_normalizada.T
+        similarities = (
+            user
+            @
+            self.normalized_matrix.T
         ).toarray().ravel()
 
-        # No queremos que el usuario sea
-        # su propio vecino.
+        # The user cannot be their own neighbor.
 
-        similitudes[indice_usuario] = -1
+        similarities[
+            user_index
+        ] = -1
 
-        cantidad = min(
-            self.cantidad_vecinos,
-            len(similitudes) - 1
+        count = min(
+            self.neighbor_count,
+            len(similarities) - 1
         )
 
         indices = np.argpartition(
-            similitudes,
-            -cantidad
-        )[-cantidad:]
+            similarities,
+            -count
+        )[-count:]
 
         indices = indices[
             np.argsort(
-                similitudes[indices]
+                similarities[indices]
             )[::-1]
         ]
 
-        vecinos = []
+        neighbors = []
 
-        for indice in indices:
+        for index in indices:
 
-            vecinos.append(
+            neighbors.append(
                 (
-                    indice,
+                    index,
                     float(
-                        similitudes[indice]
+                        similarities[index]
                     )
                 )
             )
 
-        self.cache_vecinos[
-            indice_usuario
-        ] = vecinos
+        self.neighbor_cache[
+            user_index
+        ] = neighbors
 
-        return vecinos
+        return neighbors
 
 
-def crear_matriz_usuario_item(train):
+def create_user_item_matrix(train):
 
-    usuarios = train[
+    users = train[
         "user_id"
     ].unique()
 
-    peliculas = train[
+    movies = train[
         "item_id"
     ].unique()
 
-    usuario_a_indice = {
-        usuario: indice
-        for indice, usuario
-        in enumerate(usuarios)
+    user_to_index = {
+        user: index
+        for index, user
+        in enumerate(users)
     }
 
-    pelicula_a_indice = {
-        pelicula: indice
-        for indice, pelicula
-        in enumerate(peliculas)
+    movie_to_index = {
+        movie: index
+        for index, movie
+        in enumerate(movies)
     }
 
-    filas = train[
+    rows = train[
         "user_id"
     ].map(
-        usuario_a_indice
+        user_to_index
     )
 
-    columnas = train[
+    columns = train[
         "item_id"
     ].map(
-        pelicula_a_indice
+        movie_to_index
     )
 
-    matriz = csr_matrix(
+    matrix = csr_matrix(
         (
             train["rating"],
             (
-                filas,
-                columnas
+                rows,
+                columns
             )
         ),
         shape=(
-            len(usuarios),
-            len(peliculas)
+            len(users),
+            len(movies)
         )
     )
 
     return (
-        matriz,
-        usuarios,
-        peliculas
+        matrix,
+        users,
+        movies
     )
 
 
-def obtener_vecinos(
-    usuario_id,
-    usuarios,
-    modelo,
-    cantidad=5
+def get_neighbors(
+    user_id,
+    users,
+    model,
+    count=5
 ):
 
-    indices_usuario = np.where(
-        usuarios == usuario_id
+    user_indices = np.where(
+        users == user_id
     )[0]
 
-    if len(indices_usuario) == 0:
+    if len(user_indices) == 0:
 
         return []
 
-    indice_usuario = indices_usuario[0]
+    user_index = user_indices[0]
 
-    vecinos = (
-        modelo.calcular_vecinos_usuario(
-            indice_usuario
+    neighbors = (
+        model.calculate_user_neighbors(
+            user_index
         )
     )
 
-    vecinos = vecinos[:cantidad]
+    neighbors = neighbors[:count]
 
-    resultado = []
+    result = []
 
-    for indice, similitud in vecinos:
+    for index, similarity in neighbors:
 
-        resultado.append(
+        result.append(
             (
-                usuarios[indice],
-                similitud
+                users[index],
+                similarity
             )
         )
 
-    return resultado
+    return result
 
 
-def recomendar(
-    usuario_id,
-    vecinos,
-    ratings_por_usuario,
-    peliculas_por_usuario,
-    cantidad=10,
-    lambda_mitigacion=0.0
+def recommend(
+    user_id,
+    neighbors,
+    ratings_by_user,
+    movies_by_user,
+    count=10,
+    mitigation_lambda=0.0
 ):
 
-    peliculas_usuario = (
-        peliculas_por_usuario[
-            usuario_id
+    user_movies = (
+        movies_by_user[
+            user_id
         ]
     )
 
-    puntuaciones = {}
+    scores = {}
 
-    for usuario_vecino, similitud in vecinos:
+    for neighbor_id, similarity in neighbors:
 
-        ratings_vecino = (
-            ratings_por_usuario[
-                usuario_vecino
+        neighbor_ratings = (
+            ratings_by_user[
+                neighbor_id
             ]
         )
 
         # --------------------------------------------------
-        # PENALIZACIÓN DE SIMILITUD
+        # SIMILARITY PENALIZATION
         # --------------------------------------------------
         #
         # lambda = 0
         #
-        # No existe mitigación.
+        # No mitigation is applied.
         #
-        # A medida que lambda aumenta,
-        # las similitudes extremas pesan menos.
+        # As lambda increases,
+        # extreme similarity receives a stronger penalty.
         #
         # --------------------------------------------------
 
-        penalizacion = (
+        penalty = (
             1.0 /
             (
                 1.0 +
-                lambda_mitigacion *
-                similitud
+                mitigation_lambda *
+                similarity
             )
         )
 
-        peso = (
-            similitud *
-            penalizacion
+        weight = (
+            similarity *
+            penalty
         )
 
-        for fila in ratings_vecino.itertuples():
+        for row in neighbor_ratings.itertuples():
 
-            pelicula_id = fila.item_id
-            rating = fila.rating
+            movie_id = row.item_id
+            rating = row.rating
 
-            if pelicula_id in peliculas_usuario:
+            if movie_id in user_movies:
                 continue
 
-            if pelicula_id not in puntuaciones:
+            if movie_id not in scores:
 
-                puntuaciones[
-                    pelicula_id
+                scores[
+                    movie_id
                 ] = 0.0
 
-            puntuaciones[
-                pelicula_id
+            scores[
+                movie_id
             ] += (
-                peso * rating
+                weight * rating
             )
 
-    recomendaciones = sorted(
-        puntuaciones.items(),
+    recommendations = sorted(
+        scores.items(),
         key=lambda x: x[1],
         reverse=True
     )
 
-    return recomendaciones[:cantidad]
+    return recommendations[:count]

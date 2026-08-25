@@ -2,7 +2,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 
-def cargar_ratings():
+def load_ratings():
 
     ratings = pd.read_csv(
         "data/ratings.csv"
@@ -18,22 +18,22 @@ def cargar_ratings():
     return ratings
 
 
-def cargar_peliculas():
+def load_movies():
 
-    peliculas = pd.read_csv(
+    movies = pd.read_csv(
         "data/movies.csv"
     )
 
-    peliculas = peliculas.rename(
+    movies = movies.rename(
         columns={
             "movieId": "item_id"
         }
     )
 
-    return peliculas
+    return movies
 
 
-def separar_datos(ratings):
+def split_data(ratings):
 
     train, test = train_test_split(
         ratings,
@@ -44,21 +44,21 @@ def separar_datos(ratings):
     return train, test
 
 
-def crear_indices(train):
+def create_indices(train):
 
-    ratings_por_usuario = {
-        usuario_id: grupo
-        for usuario_id, grupo
+    ratings_by_user = {
+        user_id: group
+        for user_id, group
         in train.groupby("user_id")
     }
 
-    peliculas_por_usuario = {
-        usuario_id: set(grupo["item_id"])
-        for usuario_id, grupo
+    movies_by_user = {
+        user_id: set(group["item_id"])
+        for user_id, group
         in train.groupby("user_id")
     }
 
     return (
-        ratings_por_usuario,
-        peliculas_por_usuario
+        ratings_by_user,
+        movies_by_user
     )

@@ -1,31 +1,31 @@
 from src.data import (
-    cargar_ratings,
-    cargar_peliculas,
-    separar_datos,
-    crear_indices
+    load_ratings,
+    load_movies,
+    split_data,
+    create_indices
 )
 
 from src.recommender import (
-    crear_matriz_usuario_item,
-    ModeloVecinos
+    create_user_item_matrix,
+    NeighborModel
 )
 
 from src.experiment import (
-    ejecutar_experimento
+    run_experiment
 )
 
 
 # ==================================================
-# CONFIGURACIÓN DEL EXPERIMENTO
+# EXPERIMENT CONFIGURATION
 # ==================================================
 
 K = 10
 
-CANTIDAD_VECINOS = 50
+NEIGHBOR_COUNT = 50
 
-USUARIOS_EVALUACION = 1000
+EVALUATION_USERS = 1000
 
-LAMBDA_VALORES = [
+LAMBDA_VALUES = [
     0.0,
     0.25,
     0.5,
@@ -35,11 +35,11 @@ LAMBDA_VALORES = [
 
 
 # ==================================================
-# 1. CARGAR DATASET
+# 1. LOAD DATASET
 # ==================================================
 
-ratings = cargar_ratings()
-peliculas = cargar_peliculas()
+ratings = load_ratings()
+movies = load_movies()
 
 
 print("=" * 70)
@@ -70,7 +70,7 @@ print(
 # 2. TRAIN / TEST
 # ==================================================
 
-train, test = separar_datos(
+train, test = split_data(
     ratings
 )
 
@@ -88,14 +88,14 @@ print(
 
 
 # ==================================================
-# 3. MATRIZ USUARIO-PELÍCULA
+# 3. USER-ITEM MATRIX
 # ==================================================
 
 (
-    matriz,
-    usuarios,
-    peliculas_ids
-) = crear_matriz_usuario_item(
+    matrix,
+    users,
+    movie_ids
+) = create_user_item_matrix(
     train
 )
 
@@ -105,82 +105,82 @@ print("-" * 70)
 
 print(
     f"Usuarios:            "
-    f"{matriz.shape[0]:,}"
+    f"{matrix.shape[0]:,}"
 )
 
 print(
     f"Películas:           "
-    f"{matriz.shape[1]:,}"
+    f"{matrix.shape[1]:,}"
 )
 
 print(
     f"Ratings almacenados: "
-    f"{matriz.nnz:,}"
+    f"{matrix.nnz:,}"
 )
 
 
 # ==================================================
-# 4. PREPARAR ÍNDICES
+# 4. PREPARE INDICES
 # ==================================================
 
 print("\nPREPARANDO ÍNDICES...")
 print("-" * 70)
 
 (
-    ratings_por_usuario,
-    peliculas_por_usuario
-) = crear_indices(
+    ratings_by_user,
+    movies_by_user
+) = create_indices(
     train
 )
 
 
 # ==================================================
-# 5. MODELO DE VECINOS
+# 5. NEIGHBOR MODEL
 # ==================================================
 
 print("\nPREPARANDO MODELO DE VECINOS...")
 print("-" * 70)
 
-modelo_vecinos = ModeloVecinos(
-    matriz=matriz,
-    cantidad_vecinos=CANTIDAD_VECINOS
+neighbor_model = NeighborModel(
+    matrix=matrix,
+    neighbor_count=NEIGHBOR_COUNT
 )
 
 print(
     f"Vecinos considerados: "
-    f"{CANTIDAD_VECINOS}"
+    f"{NEIGHBOR_COUNT}"
 )
 
 
 # ==================================================
-# 6. EJECUTAR EXPERIMENTO
+# 6. RUN EXPERIMENT
 # ==================================================
 
 print("\nEJECUTANDO EXPERIMENTOS")
 print("-" * 70)
 
 (
-    resultados,
-    comparaciones,
-    resultados_detallados
-) = ejecutar_experimento(
+    results,
+    comparisons,
+    detailed_results
+) = run_experiment(
     train=train,
     test=test,
-    matriz=matriz,
-    usuarios=usuarios,
-    modelo_vecinos=modelo_vecinos,
-    ratings_por_usuario=ratings_por_usuario,
-    peliculas_por_usuario=peliculas_por_usuario,
-    peliculas=peliculas,
-    cantidad_vecinos=CANTIDAD_VECINOS,
+    matrix=matrix,
+    users=users,
+    neighbor_model=neighbor_model,
+    ratings_by_user=ratings_by_user,
+    movies_by_user=movies_by_user,
+    movies=movies,
+    neighbor_count=NEIGHBOR_COUNT,
     k=K,
-    lambda_valores=LAMBDA_VALORES,
-    usuarios_maximos=USUARIOS_EVALUACION
+    lambda_values=LAMBDA_VALUES,
+    max_users=EVALUATION_USERS
 )
 
 
 # ==================================================
-# 7. MOSTRAR RESULTADOS
+# 7. SHOW RESULTS
 # ==================================================
 
 print("\n" + "=" * 70)
@@ -188,7 +188,7 @@ print("RESULTADOS DEL EXPERIMENTO")
 print("=" * 70)
 
 print(
-    resultados.to_string(
+    results.to_string(
         index=False,
         float_format=lambda x: f"{x:.4f}"
     )
@@ -196,17 +196,17 @@ print(
 
 
 # ==================================================
-# 8. ANÁLISIS ESTADÍSTICO
+# 8. STATISTICAL ANALYSIS
 # ==================================================
 
 print("\n" + "=" * 70)
 print("ANÁLISIS ESTADÍSTICO")
 print("=" * 70)
 
-if not comparaciones.empty:
+if not comparisons.empty:
 
     print(
-        comparaciones.to_string(
+        comparisons.to_string(
             index=False,
             float_format=lambda x: f"{x:.6f}"
         )
@@ -233,15 +233,15 @@ else:
 
 
 # ==================================================
-# 9. GUARDAR RESULTADOS
+# 9. SAVE RESULTS
 # ==================================================
 
-resultados.to_csv(
+results.to_csv(
     "results/resultados_experimento.csv",
     index=False
 )
 
-comparaciones.to_csv(
+comparisons.to_csv(
     "results/comparaciones_estadisticas.csv",
     index=False
 )
@@ -260,7 +260,7 @@ print(
 
 
 # ==================================================
-# 10. RESUMEN DEL EXPERIMENTO
+# 10. EXPERIMENT SUMMARY
 # ==================================================
 
 print("\n" + "=" * 70)
@@ -285,7 +285,7 @@ print(
 
 print(
     f"  Lambda evaluados = "
-    f"{LAMBDA_VALORES}"
+    f"{LAMBDA_VALUES}"
 )
 
 print(
