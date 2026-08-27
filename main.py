@@ -16,7 +16,7 @@ from src.experiment import (
 
 
 # ==================================================
-# EXPERIMENT CONFIGURATION
+# CONFIGURACIÓN DEL EXPERIMENTO
 # ==================================================
 
 K = 10
@@ -35,10 +35,11 @@ LAMBDA_VALUES = [
 
 
 # ==================================================
-# 1. LOAD DATASET
+# 1. DATASET
 # ==================================================
 
 ratings = load_ratings()
+
 movies = load_movies()
 
 
@@ -52,7 +53,8 @@ print("\nDATASET")
 print("-" * 70)
 
 print(
-    f"Ratings totales: {len(ratings):,}"
+    f"Ratings totales: "
+    f"{len(ratings):,}"
 )
 
 print(
@@ -79,16 +81,18 @@ print("\nDIVISIÓN TRAIN / TEST")
 print("-" * 70)
 
 print(
-    f"Training: {len(train):,}"
+    f"Training: "
+    f"{len(train):,}"
 )
 
 print(
-    f"Testing:  {len(test):,}"
+    f"Testing:  "
+    f"{len(test):,}"
 )
 
 
 # ==================================================
-# 3. USER-ITEM MATRIX
+# 3. MATRIZ USUARIO-PELÍCULA
 # ==================================================
 
 (
@@ -120,11 +124,12 @@ print(
 
 
 # ==================================================
-# 4. PREPARE INDICES
+# 4. ÍNDICES
 # ==================================================
 
 print("\nPREPARANDO ÍNDICES...")
 print("-" * 70)
+
 
 (
     ratings_by_user,
@@ -135,16 +140,18 @@ print("-" * 70)
 
 
 # ==================================================
-# 5. NEIGHBOR MODEL
+# 5. MODELO DE VECINOS
 # ==================================================
 
 print("\nPREPARANDO MODELO DE VECINOS...")
 print("-" * 70)
 
+
 neighbor_model = NeighborModel(
     matrix=matrix,
     neighbor_count=NEIGHBOR_COUNT
 )
+
 
 print(
     f"Vecinos considerados: "
@@ -153,11 +160,12 @@ print(
 
 
 # ==================================================
-# 6. RUN EXPERIMENT
+# 6. EXPERIMENTO
 # ==================================================
 
 print("\nEJECUTANDO EXPERIMENTOS")
 print("-" * 70)
+
 
 (
     results,
@@ -180,7 +188,7 @@ print("-" * 70)
 
 
 # ==================================================
-# 7. SHOW RESULTS
+# 7. RESULTADOS
 # ==================================================
 
 print("\n" + "=" * 70)
@@ -190,50 +198,77 @@ print("=" * 70)
 print(
     results.to_string(
         index=False,
-        float_format=lambda x: f"{x:.4f}"
+        float_format=lambda x:
+        f"{x:.4f}"
     )
 )
 
 
 # ==================================================
-# 8. STATISTICAL ANALYSIS
+# 8. ANÁLISIS ESTADÍSTICO
 # ==================================================
 
 print("\n" + "=" * 70)
 print("ANÁLISIS ESTADÍSTICO")
 print("=" * 70)
 
+
 if not comparisons.empty:
 
-    print(
-        comparisons.to_string(
-            index=False,
-            float_format=lambda x: f"{x:.6f}"
+    for lambda_value in (
+        comparisons["lambda"]
+        .unique()
+    ):
+
+        print(
+            f"\nLambda = "
+            f"{lambda_value}"
         )
-    )
 
-    print("\nINTERPRETACIÓN")
-    print("-" * 70)
+        lambda_comparison = (
+            comparisons[
+                comparisons["lambda"]
+                == lambda_value
+            ]
+        )
 
-    print(
-        "p < 0.05  → "
-        "diferencia estadísticamente significativa"
-    )
-
-    print(
-        "p >= 0.05 → "
-        "no se detecta diferencia estadísticamente significativa"
-    )
+        print(
+            lambda_comparison[
+                [
+                    "metric",
+                    "p_value",
+                    "significant"
+                ]
+            ].to_string(
+                index=False
+            )
+        )
 
 else:
 
     print(
-        "No hay comparaciones estadísticas disponibles."
+        "No hay comparaciones "
+        "estadísticas disponibles."
     )
 
 
+print("\nINTERPRETACIÓN")
+print("-" * 70)
+
+print(
+    "p < 0.05  → "
+    "diferencia estadísticamente significativa"
+)
+
+print(
+    "p >= 0.05 → "
+    "no se detecta diferencia "
+    "estadísticamente significativa"
+)
+
+
 # ==================================================
-# 9. SAVE RESULTS
+# 9. GUARDAR RESULTADOS
 # ==================================================
 
 results.to_csv(
@@ -260,7 +295,7 @@ print(
 
 
 # ==================================================
-# 10. EXPERIMENT SUMMARY
+# 10. RESUMEN
 # ==================================================
 
 print("\n" + "=" * 70)
@@ -289,7 +324,8 @@ print(
 )
 
 print(
-    "  Penalización de similitud extrema"
+    "  Penalización de similitud "
+    "respecto del perfil del usuario"
 )
 
 print(
@@ -297,13 +333,18 @@ print(
 )
 
 print(
-    "  Evaluar si la mitigación aumenta la "
-    "diversidad y serendipia"
+    "  Reducir la homogeneización "
+    "de las recomendaciones"
 )
 
 print(
-    "  sin degradar significativamente "
-    "la precisión."
+    "  Aumentar diversidad, novedad "
+    "y serendipia"
+)
+
+print(
+    "  Mantener una precisión "
+    "aceptable"
 )
 
 

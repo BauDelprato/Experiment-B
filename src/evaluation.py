@@ -9,7 +9,12 @@ from src.metrics import (
     ndcg_at_k,
     catalog_coverage,
     intra_list_diversity,
-    novelty
+    novelty,
+    serendipity_at_k
+)
+
+from src.recommender import (
+    build_user_genre_profile
 )
 
 
@@ -17,7 +22,9 @@ def prepare_test(test):
 
     test_by_user = {}
 
-    for user_id, group in test.groupby("user_id"):
+    for user_id, group in test.groupby(
+        "user_id"
+    ):
 
         relevant_ratings = {}
         relevant_movies = set()
@@ -26,9 +33,9 @@ def prepare_test(test):
 
             if row.rating >= 4.0:
 
-                relevant_ratings[row.item_id] = (
-                    row.rating
-                )
+                relevant_ratings[
+                    row.item_id
+                ] = row.rating
 
                 relevant_movies.add(
                     row.item_id
@@ -37,8 +44,11 @@ def prepare_test(test):
         if relevant_ratings:
 
             test_by_user[user_id] = {
-                "ratings": relevant_ratings,
-                "movies": relevant_movies
+                "ratings":
+                    relevant_ratings,
+
+                "movies":
+                    relevant_movies
             }
 
     return test_by_user
@@ -52,7 +62,8 @@ def evaluate_model(
     genres_by_movie,
     movie_popularity,
     total_ratings,
-    catalog_size
+    catalog_size,
+    ratings_by_user
 ):
 
     results = []
@@ -84,44 +95,66 @@ def evaluate_model(
             "ratings"
         ]
 
+        user_profile = (
+            build_user_genre_profile(
+                user_id,
+                ratings_by_user,
+                genres_by_movie
+            )
+        )
+
         results.append(
             {
                 "user_id": user_id,
 
-                "hit_rate": hit_rate_at_k(
-                    recommendations,
-                    relevant_movies,
-                    k
-                ),
+                "hit_rate":
+                    hit_rate_at_k(
+                        recommendations,
+                        relevant_movies,
+                        k
+                    ),
 
-                "precision": precision_at_k(
-                    recommendations,
-                    relevant_movies,
-                    k
-                ),
+                "precision":
+                    precision_at_k(
+                        recommendations,
+                        relevant_movies,
+                        k
+                    ),
 
-                "recall": recall_at_k(
-                    recommendations,
-                    relevant_movies,
-                    k
-                ),
+                "recall":
+                    recall_at_k(
+                        recommendations,
+                        relevant_movies,
+                        k
+                    ),
 
-                "ndcg": ndcg_at_k(
-                    recommendations,
-                    relevant_ratings,
-                    k
-                ),
+                "ndcg":
+                    ndcg_at_k(
+                        recommendations,
+                        relevant_ratings,
+                        k
+                    ),
 
-                "diversity": intra_list_diversity(
-                    recommendations,
-                    genres_by_movie
-                ),
+                "diversity":
+                    intra_list_diversity(
+                        recommendations,
+                        genres_by_movie
+                    ),
 
-                "novelty": novelty(
-                    recommendations,
-                    movie_popularity,
-                    total_ratings
-                )
+                "novelty":
+                    novelty(
+                        recommendations,
+                        movie_popularity,
+                        total_ratings
+                    ),
+
+                "serendipity":
+                    serendipity_at_k(
+                        recommendations,
+                        genres_by_movie,
+                        user_profile,
+                        k
+                    )
             }
         )
 
@@ -177,21 +210,48 @@ def evaluate_model(
         ]
     )
 
+    serendipity = np.mean(
+        [
+            result["serendipity"]
+            for result in results
+        ]
+    )
+
     coverage = catalog_coverage(
         all_recommendations,
         catalog_size
     )
 
     return {
-        "evaluated_users": len(results),
-        "hit_rate": hit_rate,
-        "precision": precision,
-        "recall": recall,
-        "ndcg": ndcg,
-        "coverage": coverage,
-        "diversity": diversity,
-        "novelty": novelty_value,
-        "per_user": results
+        "evaluated_users":
+            len(results),
+
+        "hit_rate":
+            hit_rate,
+
+        "precision":
+            precision,
+
+        "recall":
+            recall,
+
+        "ndcg":
+            ndcg,
+
+        "coverage":
+            coverage,
+
+        "diversity":
+            diversity,
+
+        "novelty":
+            novelty_value,
+
+        "serendipity":
+            serendipity,
+
+        "per_user":
+            results
     }
 
 
@@ -199,51 +259,118 @@ def compare_statistically(
     baseline,
     mitigated
 ):
+    """
+    Compara todas las métricas por usuario
+    mediante Wilcoxon pareado.
 
-    baseline_ndcg = np.array(
-        [
-            result["ndcg"]
-            for result
-            in baseline["per_user"]
-        ]
-    )
+    Se utiliza el mismo conjunto de usuarios
+    para baseline y mitigación.
+    """
 
-    mitigated_ndcg = np.array(
-        [
-            result["ndcg"]
-            for result
-            in mitigated["per_user"]
-        ]
-    )
-
-    sample_size = min(
-        len(baseline_ndcg),
-        len(mitigated_ndcg)
-    )
-
-    baseline_ndcg = baseline_ndcg[
-        :sample_size
+    metrics = [
+        "hit_rate",
+        "precision",
+        "recall",
+        "ndcg",
+        "diversity",
+        "novelty",
+        "serendipity"
     ]
 
-    mitigated_ndcg = mitigated_ndcg[
-        :sample_size
-    ]
+    baseline_results = {
+        result["user_id"]: result
+        for result
+        in baseline["per_user"]
+    }
 
-    if sample_size < 2:
+    mitigated_results = {
+        result["user_id"]: result
+        for result
+        in mitigated["per_user"]
+    }
 
-        return {
-            "statistic": None,
-            "p_value": None,
-            "significant": False
+    common_users = sorted(
+        set(
+            baseline_results.keys()
+        ).intersection(
+            mitigated_results.keys()
+        )
+    )
+
+    comparisons = {}
+
+    for metric in metrics:
+
+        baseline_values = np.array(
+            [
+                baseline_results[user_id][metric]
+                for user_id
+                in common_users
+            ],
+            dtype=float
+        )
+
+        mitigated_values = np.array(
+            [
+                mitigated_results[user_id][metric]
+                for user_id
+                in common_users
+            ],
+            dtype=float
+        )
+
+        if len(common_users) < 2:
+
+            comparisons[metric] = {
+                "statistic": None,
+                "p_value": None,
+                "significant": False
+            }
+
+            continue
+
+        differences = (
+            baseline_values
+            -
+            mitigated_values
+        )
+
+        if np.allclose(
+            differences,
+            0
+        ):
+
+            comparisons[metric] = {
+                "statistic": 0.0,
+                "p_value": 1.0,
+                "significant": False
+            }
+
+            continue
+
+        try:
+
+            statistic, p_value = wilcoxon(
+                baseline_values,
+                mitigated_values
+            )
+
+        except ValueError:
+
+            statistic = 0.0
+            p_value = 1.0
+
+        comparisons[metric] = {
+            "statistic":
+                float(statistic),
+
+            "p_value":
+                float(p_value),
+
+            "significant":
+                bool(
+                    p_value < 0.05
+                )
         }
 
-    statistic, p_value = wilcoxon(
-        baseline_ndcg,
-        mitigated_ndcg
-    )
-
-    return {
-        "statistic": statistic,
-        "p_value": p_value,
-        "significant": p_value < 0.05
-    }
+    return comparisons

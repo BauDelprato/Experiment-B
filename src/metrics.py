@@ -10,7 +10,8 @@ def hit_rate_at_k(
 
     recommended_movies = {
         movie_id
-        for movie_id, _ in recommendations[:k]
+        for movie_id, _
+        in recommendations[:k]
     }
 
     if not relevant_movies:
@@ -33,7 +34,8 @@ def precision_at_k(
 
     recommended_movies = {
         movie_id
-        for movie_id, _ in recommendations[:k]
+        for movie_id, _
+        in recommendations[:k]
     }
 
     if k == 0:
@@ -59,7 +61,8 @@ def recall_at_k(
 
     recommended_movies = {
         movie_id
-        for movie_id, _ in recommendations[:k]
+        for movie_id, _
+        in recommendations[:k]
     }
 
     hits = len(
@@ -68,7 +71,9 @@ def recall_at_k(
         )
     )
 
-    return hits / len(relevant_movies)
+    return hits / len(
+        relevant_movies
+    )
 
 
 def ndcg_at_k(
@@ -109,12 +114,18 @@ def ndcg_at_k(
 
             dcg += (
                 (2 ** relevance - 1)
-                / math.log2(position + 1)
+                /
+                math.log2(
+                    position + 1
+                )
             )
 
     ideal_relevances = sorted(
         [
-            max(0, rating - 3)
+            max(
+                0,
+                rating - 3
+            )
             for rating
             in relevant_ratings.values()
         ],
@@ -132,7 +143,10 @@ def ndcg_at_k(
 
             idcg += (
                 (2 ** relevance - 1)
-                / math.log2(position + 1)
+                /
+                math.log2(
+                    position + 1
+                )
             )
 
     if idcg == 0:
@@ -161,7 +175,8 @@ def catalog_coverage(
 
     return (
         len(recommended_movies)
-        / catalog_size
+        /
+        catalog_size
     )
 
 
@@ -181,7 +196,9 @@ def intra_list_diversity(
 
     diversities = []
 
-    for i in range(len(movies)):
+    for i in range(
+        len(movies)
+    ):
 
         genres_a = genres_by_movie.get(
             movies[i],
@@ -216,7 +233,8 @@ def intra_list_diversity(
 
                 distance = 1 - (
                     len(intersection)
-                    / len(union)
+                    /
+                    len(union)
                 )
 
             diversities.append(
@@ -256,11 +274,111 @@ def novelty(
 
         probability = (
             popularity
-            / total_ratings
+            /
+            total_ratings
         )
 
         values.append(
-            -math.log2(probability)
+            -math.log2(
+                probability
+            )
+        )
+
+    if not values:
+        return 0.0
+
+    return float(
+        np.mean(values)
+    )
+
+
+def serendipity_at_k(
+    recommendations,
+    genres_by_movie,
+    user_profile,
+    k=10
+):
+    """
+    Mide qué tan alejadas del perfil habitual
+    del usuario son las recomendaciones.
+
+    0 = muy similares al perfil.
+    1 = muy diferentes/periféricas.
+
+    Se calcula como:
+
+        1 - similitud
+
+    usando los géneros.
+
+    Esta métrica se utiliza únicamente para evaluar,
+    no para generar las recomendaciones.
+    """
+
+    if not recommendations:
+        return 0.0
+
+    if not user_profile:
+        return 0.0
+
+    user_norm = np.sqrt(
+        sum(
+            value ** 2
+            for value
+            in user_profile.values()
+        )
+    )
+
+    if user_norm == 0:
+        return 0.0
+
+    values = []
+
+    for movie_id, _ in recommendations[:k]:
+
+        movie_genres = genres_by_movie.get(
+            movie_id,
+            set()
+        )
+
+        if not movie_genres:
+            continue
+
+        movie_norm = np.sqrt(
+            len(movie_genres)
+        )
+
+        if movie_norm == 0:
+            continue
+
+        dot_product = sum(
+            user_profile.get(
+                genre,
+                0.0
+            )
+            for genre
+            in movie_genres
+        )
+
+        similarity = (
+            dot_product
+            /
+            (
+                user_norm
+                * movie_norm
+            )
+        )
+
+        similarity = float(
+            np.clip(
+                similarity,
+                0.0,
+                1.0
+            )
+        )
+
+        values.append(
+            1.0 - similarity
         )
 
     if not values:

@@ -38,16 +38,15 @@ def run_experiment(
         ]
 
     # ==================================================
-    # 1. PREPARE TEST
+    # 1. PREPARAR TEST
     # ==================================================
 
     test_by_user = prepare_test(
         test
     )
 
-
     # ==================================================
-    # 2. SELECT EVALUATION USERS
+    # 2. USUARIOS DE EVALUACIÓN
     # ==================================================
 
     valid_users = [
@@ -60,9 +59,8 @@ def run_experiment(
         :max_users
     ]
 
-
     # ==================================================
-    # 3. PREPARE GENRES
+    # 3. GÉNEROS
     # ==================================================
 
     genres_by_movie = {}
@@ -76,7 +74,9 @@ def run_experiment(
             str
         ):
 
-            for genre in row.genres.split("|"):
+            for genre in row.genres.split(
+                "|"
+            ):
 
                 if genre != "(no genres listed)":
 
@@ -88,9 +88,8 @@ def run_experiment(
             row.item_id
         ] = genres
 
-
     # ==================================================
-    # 4. MOVIE POPULARITY
+    # 4. POPULARIDAD
     # ==================================================
 
     movie_popularity = (
@@ -100,9 +99,8 @@ def run_experiment(
         .to_dict()
     )
 
-
     # ==================================================
-    # 5. CREATE RECOMMENDERS
+    # 5. RECOMMENDERS
     # ==================================================
 
     recommenders = {}
@@ -119,7 +117,7 @@ def run_experiment(
             ):
 
                 # ------------------------------------------
-                # FIND NEIGHBORS
+                # VECINOS
                 # ------------------------------------------
 
                 neighbors = get_neighbors(
@@ -129,9 +127,8 @@ def run_experiment(
                     neighbor_count
                 )
 
-
                 # ------------------------------------------
-                # GENERATE RECOMMENDATIONS
+                # RECOMENDACIONES
                 # ------------------------------------------
 
                 recommendations = recommend(
@@ -139,6 +136,7 @@ def run_experiment(
                     neighbors,
                     ratings_by_user,
                     movies_by_user,
+                    genres_by_movie,
                     amount,
                     current_lambda
                 )
@@ -147,16 +145,14 @@ def run_experiment(
 
             return recommender
 
-
         recommenders[
             mitigation_lambda
         ] = create_recommender(
             mitigation_lambda
         )
 
-
     # ==================================================
-    # 6. EVALUATE EACH MODEL
+    # 6. EVALUAR
     # ==================================================
 
     results = []
@@ -180,7 +176,8 @@ def run_experiment(
             genres_by_movie,
             movie_popularity,
             len(train),
-            len(movies)
+            len(movies),
+            ratings_by_user
         )
 
         results_by_lambda[
@@ -189,54 +186,66 @@ def run_experiment(
 
         results.append(
             {
-                "lambda": mitigation_lambda,
+                "lambda":
+                    mitigation_lambda,
 
-                "users": result[
-                    "evaluated_users"
-                ],
+                "users":
+                    result[
+                        "evaluated_users"
+                    ],
 
-                "hit_rate": result[
-                    "hit_rate"
-                ],
+                "hit_rate":
+                    result[
+                        "hit_rate"
+                    ],
 
-                "precision": result[
-                    "precision"
-                ],
+                "precision":
+                    result[
+                        "precision"
+                    ],
 
-                "recall": result[
-                    "recall"
-                ],
+                "recall":
+                    result[
+                        "recall"
+                    ],
 
-                "ndcg": result[
-                    "ndcg"
-                ],
+                "ndcg":
+                    result[
+                        "ndcg"
+                    ],
 
-                "coverage": result[
-                    "coverage"
-                ],
+                "coverage":
+                    result[
+                        "coverage"
+                    ],
 
-                "diversity": result[
-                    "diversity"
-                ],
+                "diversity":
+                    result[
+                        "diversity"
+                    ],
 
-                "novelty": result[
-                    "novelty"
-                ]
+                "novelty":
+                    result[
+                        "novelty"
+                    ],
+
+                "serendipity":
+                    result[
+                        "serendipity"
+                    ]
             }
         )
 
-
     # ==================================================
-    # 7. RESULTS TABLE
+    # 7. TABLA DE RESULTADOS
     # ==================================================
 
     results_table = pd.DataFrame(
         results
     )
 
-
     # ==================================================
-    # 8. STATISTICAL COMPARISON
+    # 8. COMPARACIÓN ESTADÍSTICA
     # ==================================================
 
     baseline = results_by_lambda[
@@ -256,28 +265,39 @@ def run_experiment(
             mitigated
         )
 
-        comparisons.append(
-            {
-                "lambda": mitigation_lambda,
+        for metric, values in statistics.items():
 
-                "p_value": statistics[
-                    "p_value"
-                ],
+            comparisons.append(
+                {
+                    "lambda":
+                        mitigation_lambda,
 
-                "significant": statistics[
-                    "significant"
-                ]
-            }
-        )
+                    "metric":
+                        metric,
 
+                    "statistic":
+                        values[
+                            "statistic"
+                        ],
+
+                    "p_value":
+                        values[
+                            "p_value"
+                        ],
+
+                    "significant":
+                        values[
+                            "significant"
+                        ]
+                }
+            )
 
     comparisons_df = pd.DataFrame(
         comparisons
     )
 
-
     # ==================================================
-    # 9. RETURN RESULTS
+    # 9. RETURN
     # ==================================================
 
     return (
