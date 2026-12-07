@@ -7,10 +7,10 @@ Este documento contiene el registro formal, metodológico y estadístico de las 
 ## 1. Metodología Experimental
 
 ### 1.1. Dataset
-- **Fuente**: MovieLens Dataset.
-- **Transacciones totales**: 100.836 valoraciones explícitas en escala 0.5 a 5.0 estrellas.
-- **Entidades**: 610 usuarios únicos y 9.724 películas registradas.
-- **Partición**: 80% entrenamiento (80.668 ratings) y 20% prueba (20.168 ratings), particionado aleatorio con semilla fija (`random_state=42`) para garantizar reproducibilidad.
+- **Fuente**: MovieLens 25M Dataset (`ml-25m`).
+- **Transacciones totales**: 25.000.095 valoraciones explícitas en escala 0.5 a 5.0 estrellas.
+- **Entidades**: 162.541 usuarios únicos y 62.423 películas registradas en el catálogo (59.047 con al menos una valoración).
+- **Partición**: 80% entrenamiento (20.000.076 ratings) y 20% prueba (5.000.019 ratings), particionado aleatorio con semilla fija (`random_state=42`) para garantizar reproducibilidad.
 
 ### 1.2. Protocolo de Evaluación
 - **Conjunto de prueba**: Un ítem se considera **relevante** para un usuario si su rating en el conjunto de prueba es $\ge 4.0$.
